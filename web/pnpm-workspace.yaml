@@ -1,0 +1,4 @@
+# pnpm settings (pnpm >= 11 no longer reads the "pnpm" field of package.json).
+# Moved from package.json "overrides" (pnpm ignores that field): minimatch 10.x is vulnerable, lint toolchain only.
+overrides:
+  "minimatch@10": "^11.0.12"

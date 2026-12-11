@@ -3,7 +3,8 @@
   "private": true,
   "description": "Web novel manager: worker (scraper + scheduler + CLI) and web UI sharing one SQLite DB",
   "scripts": {
-    "test": "npm --prefix worker test && npm --prefix web test",
-    "setup": "worker/setup.sh && npm --prefix web ci"
-  }
+    "test": "pnpm -C worker test && pnpm -C web test",
+    "setup": "worker/setup.sh && pnpm -C web install --frozen-lockfile"
+  },
+  "packageManager": "pnpm@12.29.0"
 }

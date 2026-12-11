@@ -11,4 +11,4 @@ if [ ! -d vendor-WebToEpub/.git ]; then
 fi
 git -C vendor-WebToEpub fetch -q --depth 1 origin "$REF"
 git -C vendor-WebToEpub checkout -q FETCH_HEAD
-npm ci
+pnpm install --frozen-lockfile

@@ -19,12 +19,14 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+      # Installs the pnpm version package.json pins ("packageManager").
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # WebToEpub at the commit pinned in worker/Dockerfile (the one the image ships), then npm ci both
-      - run: worker/setup.sh && npm --prefix web ci
-      - run: npm test
+      # WebToEpub at the commit pinned in worker/Dockerfile (the one the image ships), then install both
+      - run: pnpm run setup   # `pnpm setup` alone is pnpm's own command
+      - run: pnpm test
 
   build:
     # Only publish on pushes to main / tags — never on PRs from forks.

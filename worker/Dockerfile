@@ -8,8 +8,12 @@ WORKDIR /app/worker
 ARG WEBTOEPUB_REF=5b2965d6fffca0afedf8ba39c71796cab2710468
 ADD --keep-git-dir=false https://github.com/dteviot/WebToEpub.git#${WEBTOEPUB_REF} vendor-WebToEpub
 
-COPY worker/package.json worker/package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY worker/package.json worker/pnpm-lock.yaml ./
+# pnpm (version pinned by package.json "packageManager") installs prod deps, then leaves the image; the store is a cache mount.
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+    npm install -g "$(node -p "require('./package.json').packageManager")" \
+    && pnpm install --prod --frozen-lockfile \
+    && npm uninstall -g pnpm && npm cache clean --force
 
 COPY worker/cli.js ./
 COPY worker/src src

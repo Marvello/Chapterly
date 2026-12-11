@@ -14,8 +14,8 @@ instead of writing our own.
     web/        Next.js UI (reads the DB, records intents; never scrapes)
 
 ## Setup
-    npm run setup       # worker/setup.sh (clones WebToEpub into worker/vendor-WebToEpub/, npm install) + web install
-    npm test            # worker tests (synthetic freewebnovel-shaped site, incl. full pipeline) + web tests
+    pnpm run setup      # worker/setup.sh (clones WebToEpub into worker/vendor-WebToEpub/, pnpm install) + web install
+    pnpm test           # worker tests (synthetic freewebnovel-shaped site, incl. full pipeline) + web tests
 
 Re-run `worker/setup.sh` to pull upstream parser fixes. CLI commands below run from `worker/`
 (`cd worker && node cli.js …`) or in Docker (`docker compose exec worker node cli.js …`).
@@ -90,7 +90,7 @@ arrives); to apply it now: `for i in $(seq 1 <last id>); do docker exec chapterl
     node cli.js pause|resume|remove <id>
     node cli.js retry  <id>                                    # retry chapters that gave up
     node cli.js epub   <id> on|off                             # EPUB / Audiobookshelf rescan for this novel
-    npm run worker                                             # run forever (from worker/)
+    pnpm worker                                                # run forever (from worker/)
 
 - **Storage:** SQLite at `CHAPTERLY_DB` (default `data/chapterly.db` at the repo root), via built-in `node:sqlite` (Node 24).
   All SQL lives in `shared/db.js`; migrations are numbered files in `shared/migrations/`. Postgres later =
@@ -138,7 +138,7 @@ arrives); to apply it now: `for i in $(seq 1 <last id>); do docker exec chapterl
   (`?q=&filter=&sort=`), so back/forward and bookmarks keep them.
 - **"+N new" badge (web UI):** chapters fetched in the last 24 h. It expires on its own; rebuilding an
   EPUB doesn't reset it.
-- `node:sqlite` prints an ExperimentalWarning on Node 24; `npm --prefix worker run worker` hides it, or set
+- `node:sqlite` prints an ExperimentalWarning on Node 24; `pnpm -C worker worker` hides it, or set
   `NODE_OPTIONS=--disable-warning=ExperimentalWarning`.
 
 ## CLI (scraper debugging)

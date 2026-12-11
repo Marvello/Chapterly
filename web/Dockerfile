@@ -1,7 +1,9 @@
 FROM node:24-slim AS builder
 WORKDIR /build/web
-COPY web/package.json web/package-lock.json ./
-RUN npm ci
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+# pnpm version pinned by package.json "packageManager".
+RUN npm install -g "$(node -p "require('./package.json').packageManager")"
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY web/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
