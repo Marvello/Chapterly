@@ -2,8 +2,8 @@
 
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { BookOpen, KeyRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, KeyRound, Loader2 } from "lucide-react";
 
 const ERROR = "Sign-in failed."; // one message for every failure (security.md #5)
 
@@ -14,6 +14,27 @@ export default function LoginForm({ passwordLogin, oidcName, initialError }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const router = useRouter();
+  const [ssoLoading, setSsoLoading] = useState(false);
+
+  // Back from the IdP restores this page from bfcache with the spinner still on; reset it.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) setSsoLoading(false); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  // common-tech tech-standard/sso-loading-state.md: busy until the browser leaves for the IdP.
+  async function sso() {
+    if (ssoLoading) return;
+    setSsoLoading(true);
+    setError(false);
+    try {
+      await signIn("oidc", { redirectTo: "/" });
+    } catch {
+      setSsoLoading(false);
+      setError(true);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -36,9 +57,11 @@ export default function LoginForm({ passwordLogin, oidcName, initialError }:
       </h1>
       {error && <p className="mb-4 text-sm text-critical" role="alert">{ERROR}</p>}
       {oidcName && (
-        <button type="button" onClick={() => signIn("oidc", { redirectTo: "/" })}
-          className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-medium text-page">
-          <KeyRound className="size-4" /> Sign in with {oidcName}
+        <button type="button" onClick={sso} disabled={loading || ssoLoading} aria-busy={ssoLoading}
+          className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-medium text-page disabled:opacity-60">
+          {ssoLoading
+            ? <><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Redirecting to {oidcName}…</>
+            : <><KeyRound className="size-4" /> Sign in with {oidcName}</>}
         </button>
       )}
       {oidcName && passwordLogin && <p className="mb-4 text-center text-xs text-tmuted">or</p>}
@@ -54,7 +77,7 @@ export default function LoginForm({ passwordLogin, oidcName, initialError }:
             <input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
               className="w-full rounded-lg border border-edge bg-page px-3 py-2 text-tprimary" />
           </label>
-          <button type="submit" disabled={loading}
+          <button type="submit" disabled={loading || ssoLoading}
             className={`w-full rounded-lg px-4 py-2.5 font-medium ${oidcName ? "border border-edge text-tprimary" : "bg-accent text-page"} disabled:opacity-60`}>
             {loading ? "Signing in…" : "Sign in"}
           </button>

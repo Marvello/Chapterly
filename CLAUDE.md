@@ -10,6 +10,8 @@ README.md has the full setup, env vars and CLI.
 - `worker/` scraper + scheduler + CLI (`node cli.js …`); `web/` Next.js UI (see `web/AGENTS.md`).
 - `pnpm test` at the root runs worker tests (offline mock site, full pipeline) + web vitest.
   Web type-check: `cd web && pnpm exec tsc --noEmit`.
+- Sign-in (`web/components/LoginForm.tsx`): the SSO button follows common-tech `tech-standard/sso-loading-state.md`
+  (spinner + "Redirecting to <IdP>…", both buttons disabled, reset on `pageshow` and on a `signIn` error).
 - Dependency holds (2026-10-05): `@zip.js/zip.js` stays `~2.7` (WebToEpub pins it; 2.23 drops
   `dist/zip-no-worker.min.js`); eslint 9 (eslint-config-next's eslint-plugin-react crashes on 10); TypeScript 6
   (typescript-eslint supports <6.1). `braces` advisory (lint-only, via eslint-config-next) has no patched release; same for `minimatch` <11 (GHSA-g3hv-75wg-m249, via eslint 9 + plugins — v11 changes exports, so no override).
