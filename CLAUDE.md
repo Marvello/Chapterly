@@ -32,8 +32,9 @@ README.md has the full setup, env vars and CLI.
 ## Deploy
 Runs on the homelab k3s cluster (`nuc-k3s`, NUC VM; was the turing Pi cluster until 2026-11-22) from the CI-built ghcr images; worker + web share one pod and one
 SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapterly.md`.
-- CI (`.github/workflows/image.yml`): each arch builds on a native runner (`ubuntu-26.04` / `ubuntu-26.04-arm`, no
-  QEMU) in parallel with the tests, pushed by digest; `merge` then tags `latest` + `sha-<short commit>` only if all passed. The cluster runs `:latest`
+- CI = Woodpecker on the tower (`.woodpecker/image.yaml`, `http://ci.turing.lan`; GitHub Actions removed 2026-12-16;
+  tower off 20:00–07:00): tests, then both images built amd64 + arm64 (QEMU) and tagged `latest` + `sha-<short commit>`
+  (v* tag → `X.Y.Z`) only if tests passed. Repo needs Trusted → Volumes + secret `ghcr_token`. The cluster runs `:latest`
   and updates by `rollout restart`; to roll back, point the deployment at a known-good `:sha-…` tag.
 - WebToEpub is pinned ONCE, `ARG WEBTOEPUB_REF` in `worker/Dockerfile`; `worker/setup.sh` (CI + local) reads
   it, so tests run against what ships. Bump it there, re-run `worker/setup.sh`, test, commit.
