@@ -13,6 +13,10 @@ when:
 steps:
   test:
     image: node:24-trixie   # Debian: worker/setup.sh needs git (clones WebToEpub)
+    volumes:
+      - woodpecker-pnpm-store:/pnpm-store   # pnpm package store, shared by every repo (Trusted → Volumes)
+    environment:
+      npm_config_store_dir: /pnpm-store/store
     commands:
       - corepack enable
       - pnpm run setup   # `pnpm setup` alone is pnpm's own command
