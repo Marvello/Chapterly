@@ -12,7 +12,7 @@ when:
 
 steps:
   test:
-    image: node:24-alpine
+    image: node:24-trixie   # Debian: worker/setup.sh needs git (clones WebToEpub)
     commands:
       - corepack enable
       - pnpm run setup   # `pnpm setup` alone is pnpm's own command
