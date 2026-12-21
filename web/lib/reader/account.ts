@@ -3,6 +3,7 @@
 export interface Account {
   name: string | null; email: string; signIn: string[]; version: string;
   workerSeenAt: string | null; tickMin: number;
+  cleanVersion?: number; // CLEAN_VERSION: the Android app drops its cached chapters when it changes
 }
 const KEY = "chapterly-account";
 

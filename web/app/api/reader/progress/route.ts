@@ -1,9 +1,7 @@
 import { currentUserId } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { json, putProgress } from "@/lib/reader/api";
+import { appOrigin, json, putProgress } from "@/lib/reader/api";
 import { readCapped } from "@/lib/validate";
-
-const appOrigin = () => new URL(process.env.AUTH_URL || "http://localhost:3000").origin;
 
 export async function PUT(req: Request) {
   const uid = await currentUserId();

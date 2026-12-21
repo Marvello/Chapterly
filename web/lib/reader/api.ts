@@ -75,12 +75,19 @@ export function parseProgress(text: string, now = Date.now()): (ProgressInput & 
     force: o.force === true, uid: o.uid as number };
 }
 
-/** security.md CSRF: JSON content type + same Origin as the app, else 403. */
+/** The app's own origin (AUTH_URL), which every state-changing request must come from. */
+export const appOrigin = () => new URL(process.env.AUTH_URL || "http://localhost:3000").origin;
+
+/** security.md CSRF: JSON content type + same Origin as the app, else a 403 result. */
+export function csrfRefusal(headers: Headers, appOrigin: string): ApiResult | null {
+  const json = (headers.get("content-type") ?? "").startsWith("application/json");
+  return json && headers.get("origin") === appOrigin ? null : err(403, "forbidden");
+}
+
 export function putProgress(db: ReaderDb, userId: number, headers: Headers, text: string, appOrigin: string,
   now = Date.now()): ApiResult {
-  if (!(headers.get("content-type") ?? "").startsWith("application/json") || headers.get("origin") !== appOrigin) {
-    return err(403, "forbidden");
-  }
+  const refused = csrfRefusal(headers, appOrigin);
+  if (refused) return refused;
   const parsed = parseProgress(text, now);
   if (!parsed) return err(400, "bad progress");
   // Queued by whoever was signed in before (sign-out racing a save, another tab): never apply it to this user.
