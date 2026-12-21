@@ -95,3 +95,28 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
   Phone width: the extension can't resize the window and the app refuses framing, so use headless Chrome over CDP
   (`Emulation.setDeviceMetricsOverride`), signing in via `POST /api/auth/callback/credentials` with the csrf token.
   Headless Chrome reload-loops under `next dev` (HMR) and the library never syncs: use `next build && next start`.
+
+## Android app (android/)
+- Native Kotlin/Compose (`com.chapterly.app`), own Gradle build. Build/test from `android/`:
+  `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk ./gradlew testDebugUnitTest assembleDebug --no-configuration-cache`.
+  Plan + phase status: `~/projects/tasks/Chapterly/todo.md`.
+- Talks to the web server's own endpoints (no separate API). Auth = Auth.js cookies in `net/PersistentCookieJar`
+  (only persistent cookies saved; name-agnostic, so `authjs.*` vs `__Secure-authjs.*` doesn't matter). Sign-in success is
+  always decided by `GET /api/auth/session`, never by status code. Login options come from public `GET /api/auth/config`
+  (`{ passwordLogin, oidcName }`); the server address must be https.
+- OIDC runs in a WebView: app copies its csrf cookie into `CookieManager`, `postUrl`s `/api/auth/signin/oidc`, stops when
+  the WebView returns to the Chapterly origin (`/login` = failure), copies cookies back, then `/api/auth/session` re-sets the
+  session cookie with its expiry. A 401 from `/api/reader/*` (`SignedOutInterceptor`) clears the jar → login.
+- Manage actions for the app are JSON routes over `web/lib/reader/manage.ts` (same validation + db.js calls as `app/actions.ts`;
+  change both together): `POST /api/reader/novels` (add), `POST|DELETE|GET /api/reader/novels/[id]` (`{action, value?}`: check,
+  retry, pause, resume, interval, series, epub, hide; delete; failing chapters), `POST /api/reader/check-all`. Every state change
+  goes through `api.ts csrfRefusal` (JSON + `Origin` = AUTH_URL origin), so the app sends `Origin: <server address>`: the address
+  typed into the app must be the AUTH_URL origin. `GET /account` also returns `cleanVersion`; the app drops its cached chapters when it changes.
+- Code map: `reader/` = pure ports of `web/lib/reader` + `web/lib/view.ts` (Progress.kt ↔ progress.ts + plan.ts, View.kt ↔ view.ts,
+  Sync.kt ↔ sync.ts + fetchChapter.ts; tests reuse the web cases — change both sides together), `data/SqliteStore.kt` = the IndexedDB
+  equivalent (platform SQLite, one DB per device, deleted on sign-out), `ui/` = Compose screens (Shell = in-app back stack + bottom tabs).
+- Reader: a LazyColumn of paragraphs (`AnnotatedString.fromHtml`, after `stripHidden` drops inline `display:none` — Android's HTML
+  parser ignores CSS). Position = top paragraph + share scrolled off ÷ paragraph count, so fractions are per paragraph, not pixels.
+  Rotation keeps state (`configChanges` in the manifest).
+- Tests: `./gradlew testDebugUnitTest` (JVM + Robolectric, no emulator; this host has no KVM). `android/e2e/run.sh` seeds a scratch DB,
+  starts `next dev` on :3911 and runs `E2eTest` against it (sync, progress, every manage action, screens); skipped without `CHAPTERLY_E2E_URL`.
