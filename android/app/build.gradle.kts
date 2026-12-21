@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Release signing (vitalix pattern): local.properties, then -P, then env. Never committed.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.let { it.inputStream().use(::load) }
+}
+fun localProp(key: String): String? = localProps.getProperty(key) ?: project.findProperty(key) as String? ?: System.getenv(key)
+
 val versionProps = Properties().apply {
     rootProject.file("version.properties").takeIf { it.exists() }?.let { it.inputStream().use(::load) }
 }
@@ -25,6 +31,24 @@ android {
         versionCode = versionProps.getProperty("versionCode").toInt()
         versionName = versionProps.getProperty("versionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = localProp("CHAPTERLY_STORE_FILE")?.let(::file)
+            storePassword = localProp("CHAPTERLY_STORE_PASSWORD") ?: ""
+            keyAlias = localProp("CHAPTERLY_KEY_ALIAS") ?: ""
+            keyPassword = localProp("CHAPTERLY_KEY_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            optimization {
+                enable = false // no R8 keep rules for kotlinx.serialization / Compose yet; APK size is fine for Zealot
+            }
+        }
     }
 
     compileOptions {

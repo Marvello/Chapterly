@@ -17,6 +17,18 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/S
    manage actions are refused (403, CSRF check).
 2. Sign in with password or SSO (the SSO page opens inside the app).
 
+## Release to Zealot
+
+Same flow as vitalix (`fastlane android release bump:patch|minor|major`, or `make release`): runs the tests, bumps
+`version.properties`, builds the signed `assembleRelease`, uploads to Zealot with the changelog (android/ commits since
+the last `bump android to` commit), then commits the bump. One-time setup on the release machine:
+
+1. `bundle install` (Ruby + bundler; `fastlane-plugin-zealot`).
+2. A Chapterly app + channel in Zealot; its channel key goes into `fastlane/.env` with `ZEALOT_ENDPOINT` and `ZEALOT_TOKEN`.
+3. A release keystore, kept out of git and backed up (every update must be signed with it):
+   `keytool -genkeypair -keystore chapterly-release.keystore -alias chapterly -keyalg RSA -keysize 4096 -validity 10000`,
+   then `CHAPTERLY_STORE_FILE`, `CHAPTERLY_STORE_PASSWORD`, `CHAPTERLY_KEY_ALIAS`, `CHAPTERLY_KEY_PASSWORD` in `local.properties`.
+
 ## E2E against a local server
 
 `./e2e/run.sh --no-configuration-cache` (from `android/`): fresh SQLite DB with user `t@x.io` and two seeded novels

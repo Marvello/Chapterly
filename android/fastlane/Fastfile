@@ -1,0 +1,51 @@
+# Release to Zealot (vitalix android/fastlane pattern, one channel). Needs fastlane/.env (gitignored):
+#   ZEALOT_ENDPOINT, ZEALOT_TOKEN, ZEALOT_CHANNEL_KEY
+# and the signing keys CHAPTERLY_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD in local.properties.
+default_platform(:android)
+
+VERSION_FILE = File.expand_path("../version.properties", __dir__)
+ANDROID_DIR = File.expand_path("..", __dir__)
+
+def bump_version(type)
+  props = File.readlines(VERSION_FILE).to_h { |l| l.strip.split("=", 2) }
+  code = props["versionCode"].to_i + 1
+  major, minor, patch = props["versionName"].split(".").map(&:to_i)
+  name = case type
+         when :major then "#{major + 1}.0.0"
+         when :minor then "#{major}.#{minor + 1}.0"
+         else "#{major}.#{minor}.#{patch + 1}"
+         end
+  File.write(VERSION_FILE, "versionCode=#{code}\nversionName=#{name}\n")
+  UI.success "#{props["versionName"]} (#{props["versionCode"]}) → #{name} (#{code})"
+  { code: code, name: name }
+end
+
+# Release notes: subjects of commits that touched android/ since the previous release's "bump to" commit.
+def changelog
+  git = ["git", "-C", ANDROID_DIR]
+  last = IO.popen(git + ["log", "-1", "--format=%H", "--grep=^bump android to"], &:read).strip
+  range = last.empty? ? "HEAD" : "#{last}..HEAD"
+  notes = IO.popen(git + ["log", "--no-merges", "--format=- %s", range, "--", ".", ":!version.properties", ":!fastlane",
+                          ":!Gemfile", ":!Gemfile.lock"], &:read).strip
+  notes.empty? ? "- Maintenance build" : notes
+end
+
+platform :android do
+  desc "Tests, bump version.properties (bump:major|minor|patch, default patch), assembleRelease, upload to Zealot, commit the bump. Example: fastlane android release bump:minor"
+  lane :release do |options|
+    gradle(task: "testDebugUnitTest")
+    notes = changelog
+    v = bump_version((options[:bump] || "patch").to_sym)
+    gradle(task: "clean assembleRelease")
+    zealot(
+      endpoint: ENV["ZEALOT_ENDPOINT"],
+      token: ENV["ZEALOT_TOKEN"],
+      channel_key: ENV["ZEALOT_CHANNEL_KEY"],
+      changelog: notes,
+      release_type: "release",
+      branch: git_branch,
+      git_commit: last_git_commit[:commit_hash]
+    )
+    git_commit(path: "version.properties", message: "bump android to #{v[:name]} (#{v[:code]})")
+  end
+end

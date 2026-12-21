@@ -19,3 +19,6 @@ check: ## Run all checks
 
 clean: ## Clean build outputs
 	$(GRADLE) clean
+
+release: ## Test, bump version, build the signed APK, upload to Zealot (needs fastlane/.env + signing keys)
+	bundle exec fastlane android release
