@@ -32,6 +32,7 @@ README.md has the full setup, env vars and CLI.
 ## Deploy
 Runs on the homelab k3s cluster (`nuc-k3s`, NUC VM; was the turing Pi cluster until 2026-11-22) from the CI-built ghcr images; worker + web share one pod and one
 SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapterly.md`.
+- Every Woodpecker workflow ends with a `notify` step: Telegram alert on pass or fail (global secrets `telegram_token`, `telegram_chat_id`, `telegram_thread_id`; no image filter, which Woodpecker applies only to plugin steps; `failure: ignore`, so a Telegram outage never fails a build).
 - CI = Woodpecker on the tower (`.woodpecker/image.yaml`, `http://ci.turing.lan`; GitHub Actions removed 2026-12-16;
   tower off 20:00–07:00): tests, then both images built amd64 + arm64 (QEMU) and tagged `latest` + `sha-<short commit>`
   (v* tag → `X.Y.Z`) only if tests passed. Repo needs Trusted → Volumes + secret `ghcr_token`. The cluster runs `:latest`
