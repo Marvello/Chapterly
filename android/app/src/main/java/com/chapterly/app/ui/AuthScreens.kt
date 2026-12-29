@@ -230,6 +230,7 @@ fun SsoScreen(auth: AuthClient, jar: PersistentCookieJar, csrf: String, idpName:
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true // authentik's login page crashes (blank) when localStorage is null
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                         finish(request.url.toString())
