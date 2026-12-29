@@ -10,7 +10,7 @@ when:
 
 steps:
   build:
-    image: eclipse-temurin:21-jdk   # = gradle/gradle-daemon-jvm.properties, so Gradle downloads no other JDK
+    image: eclipse-temurin:27-jdk   # = gradle/gradle-daemon-jvm.properties, so Gradle downloads no other JDK
     volumes:
       - woodpecker-android-sdk:/opt/android-sdk
       - woodpecker-gradle-chapterly:/root/.gradle

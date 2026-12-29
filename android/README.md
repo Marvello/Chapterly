@@ -11,6 +11,9 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/S
 ./gradlew testProductionDebugUnitTest assembleProductionDebug --no-configuration-cache   # APK: app/build/outputs/apk/production/debug/app-production-debug.apk
 ```
 
+Gradle runs on JDK 27 (`gradle/gradle-daemon-jvm.properties`) and downloads it if missing; `JAVA_HOME` only has to start the
+wrapper. The app compiles to Java 11. Change version: `./gradlew updateDaemonJvm --jvm-version=N` + the image in `.woodpecker/android.yaml`.
+
 ## Use
 
 1. Install the APK, enter the server address (https only). It must be the server's `AUTH_URL` origin, or progress and
