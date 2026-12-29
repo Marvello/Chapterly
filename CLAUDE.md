@@ -100,7 +100,7 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
 ## Android app (android/)
 - Native Kotlin/Compose (`com.chapterly.app`), own Gradle build. Build/test from `android/`:
   `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk ./gradlew testDebugUnitTest assembleDebug --no-configuration-cache`.
-  Plan + phase status: `~/projects/tasks/Chapterly/todo.md` (on CloudCLI only).
+  Plan + phase status: `common-tech/tasks/chapterly/todo.md`.
 - Talks to the web server's own endpoints (no separate API). Auth = Auth.js cookies in `net/PersistentCookieJar`
   (only persistent cookies saved; name-agnostic, so `authjs.*` vs `__Secure-authjs.*` doesn't matter). Sign-in success is
   always decided by `GET /api/auth/session`, never by status code. Login options come from public `GET /api/auth/config`
