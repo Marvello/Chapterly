@@ -12,6 +12,7 @@ instead of writing our own.
     shared/     db.js (the only module with SQL) + migrations/ — used by both worker and web
     worker/     scraper + scheduler + CLI (cli.js, src/, test/, vendor-WebToEpub/)
     web/        Next.js UI (reads the DB, records intents; never scrapes)
+    android/    native Kotlin/Compose reader app, works offline (see android/README.md)
 
 ## Setup
     pnpm run setup      # worker/setup.sh (clones WebToEpub into worker/vendor-WebToEpub/, pnpm install) + web install
