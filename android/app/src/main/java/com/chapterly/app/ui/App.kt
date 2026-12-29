@@ -1,5 +1,15 @@
 package com.chapterly.app.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.chapterly.app.BackgroundSync
+import com.chapterly.app.BuildConfig
+import com.chapterly.app.ChapterlyApp
+import com.chapterly.app.ContinueWidget
+import com.chapterly.app.Notifications
+import com.chapterly.app.OpenTarget
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,16 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.edit
 import com.chapterly.app.net.AuthClient
 import com.chapterly.app.net.AuthConfig
-import com.chapterly.app.net.PersistentCookieJar
 import com.chapterly.app.net.User
 import kotlinx.coroutines.launch
 import com.chapterly.app.net.HttpReaderApi
-import com.chapterly.app.data.SqliteStore
 import com.chapterly.app.reader.Session
 import java.io.IOException
 
-private const val KEY_BASE = "base_url"
-private const val KEY_COOKIES = "cookies"
 
 private sealed interface Screen {
     data object Loading : Screen
@@ -38,16 +44,13 @@ private sealed interface Screen {
 }
 
 @Composable
-fun App(prefs: SharedPreferences, store: SqliteStore) {
+fun App(app: ChapterlyApp, target: OpenTarget?, onOpened: () -> Unit) {
+    val prefs = app.prefs
+    val store = app.store
+    val jar = app.jar
     val scope = rememberCoroutineScope()
     var boot by remember { mutableIntStateOf(0) } // bump to re-run the start-up check
     var screen by remember { mutableStateOf<Screen>(Screen.Loading) }
-    val jar = remember {
-        PersistentCookieJar(
-            load = { prefs.getStringSet(KEY_COOKIES, emptySet()).orEmpty() },
-            save = { prefs.edit { putStringSet(KEY_COOKIES, it) } },
-        )
-    }
     val http = remember { AuthClient.httpClient(jar) { jar.clear(); boot++ } }
     val devicePrefs = remember { DevicePrefs(prefs) }
     var live by remember { mutableStateOf<Session?>(null) } // the signed-in screens' session, stopped before any wipe
@@ -56,7 +59,10 @@ fun App(prefs: SharedPreferences, store: SqliteStore) {
     suspend fun wipeStore() {
         live?.stop()
         live = null
+        BackgroundSync.cancel(app)
         store.wipe()
+        Notifications.clearChapters(app)
+        ContinueWidget.refresh(app)
     }
 
     /** Signed in: another account than the one cached here must not see its library, progress or account. */
@@ -75,9 +81,9 @@ fun App(prefs: SharedPreferences, store: SqliteStore) {
     }
 
     LaunchedEffect(boot) {
-        val auth = prefs.getString(KEY_BASE, null)?.let(AuthClient::parseBase)?.let { AuthClient(it, http) }
+        val auth = prefs.getString(ChapterlyApp.KEY_BASE, null)?.let(AuthClient::parseBase)?.let { AuthClient(it, http) }
         if (auth == null) {
-            screen = Screen.Server()
+            screen = Screen.Server(BuildConfig.DEFAULT_SERVER_URL)
             return@LaunchedEffect
         }
         screen = Screen.Loading
@@ -93,11 +99,11 @@ fun App(prefs: SharedPreferences, store: SqliteStore) {
     when (val s = screen) {
         Screen.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is Screen.Server -> ServerScreen(s.initial, s.error) { base ->
-            if (base.toString() != prefs.getString(KEY_BASE, null)) {
+            if (base.toString() != prefs.getString(ChapterlyApp.KEY_BASE, null)) {
                 jar.clear() // never send one server's cookies to another
                 wipeStore() // nor show (or PUT) its chapters and progress: ids collide across servers
             }
-            prefs.edit { putString(KEY_BASE, base.toString()) }
+            prefs.edit { putString(ChapterlyApp.KEY_BASE, base.toString()) }
             toLogin(AuthClient(base, http))
         }
         is Screen.Login -> LoginScreen(
@@ -126,7 +132,29 @@ fun App(prefs: SharedPreferences, store: SqliteStore) {
                 }
             }
             DisposableEffect(env) { onDispose { env.session.close() } }
+            LaunchedEffect(env) {
+                BackgroundSync.schedule(app)
+                env.session.rev.collect { ContinueWidget.refresh(app) } // after every sync and on leaving the reader
+            }
+            LaunchedEffect(env, target) {
+                if (target != null) {
+                    env.open(target)
+                    onOpened()
+                }
+            }
+            AskNotifications(prefs)
             Shell(env)
         }
+    }
+}
+
+/** Android 13+ needs a yes before "new chapters" can be shown. Asked once, after the first sign-in. */
+@Composable
+private fun AskNotifications(prefs: SharedPreferences) {
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT < 33 || prefs.getBoolean("notifications_asked", false)) return@LaunchedEffect
+        prefs.edit { putBoolean("notifications_asked", true) }
+        ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

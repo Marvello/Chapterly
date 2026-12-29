@@ -1,5 +1,7 @@
 package com.chapterly.app.data
 
+import com.chapterly.app.reader.MAX_RUNS
+import com.chapterly.app.reader.SyncRun
 import androidx.test.core.app.ApplicationProvider
 import com.chapterly.app.reader.Account
 import com.chapterly.app.reader.LibraryNovel
@@ -67,5 +69,14 @@ class SqliteStoreTest {
         assertNull(store.getAccount())
         store.setPin(7, true)
         assertEquals(setOf(7L), store.pins())
+    }
+
+    @Test fun syncHistoryIsCappedAndGoesWithTheWipe() = runBlocking {
+        store.wipe()
+        repeat(MAX_RUNS + 5) { store.logRun(SyncRun("t$it", background = false, downloaded = it)) }
+        assertEquals(MAX_RUNS, store.runs().size)
+        assertEquals("t${MAX_RUNS + 4}", store.runs().first().at)
+        store.wipe()
+        assertTrue(store.runs().isEmpty())
     }
 }

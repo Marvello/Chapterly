@@ -72,7 +72,7 @@ class Session(
 
     private suspend fun runOnce(flushOnly: Boolean) {
         try {
-            val r = syncOnce(store, api, flushOnly)
+            val r = if (flushOnly) syncOnce(store, api, flushOnly = true) else loggedSync(store, api, background = false)
             if (stampUnsent()) syncOnce(store, api, flushOnly = true) // the library call just set the uid cookie
             _online.value = true
             _notice.value = when {

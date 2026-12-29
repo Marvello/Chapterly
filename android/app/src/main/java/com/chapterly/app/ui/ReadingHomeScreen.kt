@@ -47,14 +47,12 @@ import androidx.compose.ui.unit.sp
 import com.chapterly.app.reader.LibraryNovel
 import com.chapterly.app.reader.displayTitle
 import com.chapterly.app.reader.pct
+import com.chapterly.app.reader.position
 import com.chapterly.app.reader.readProgress
 import com.chapterly.app.reader.readingList
 import com.chapterly.app.reader.relativeTime
 import kotlinx.coroutines.launch
 import java.io.IOException
-
-/** Position among the fetched chapters, as the reader's top bar counts it. */
-private fun position(n: LibraryNovel) = n.chaptersFetched - (n.unread ?: 0)
 
 /** Loads the phone's library (with unsent progress) on every `rev`; null until read. */
 @Composable

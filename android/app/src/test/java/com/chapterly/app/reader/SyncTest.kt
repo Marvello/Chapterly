@@ -172,4 +172,28 @@ class SyncTest {
         val p = apiJson.decodeFromString<Problems>("""{"maxAttempts":5,"failing":[{"id":5,"idx":4,"title":null,"url":"u","error":"timeout","attempts":2,"retry_at":"2026-12-21T00:00:00Z"}]}""")
         assertEquals("2026-12-21T00:00:00Z", p.failing.single().retryAt)
     }
+
+    @Test fun loggedSyncRecordsHowItEnded() = runBlocking {
+        val store = MemoryStore()
+        loggedSync(store, FakeApi(), background = true)
+        val down = object : FakeApi() { override suspend fun library(): List<LibraryNovel> = throw IOException("no route") }
+        try { loggedSync(store, down, background = false); fail("expected IOException") } catch (_: IOException) { }
+        assertEquals(listOf(0 to "Server unreachable", 3 to null), store.history.map { it.downloaded to it.problem })
+        assertEquals(listOf(false, true), store.history.map { it.background })
+    }
+
+    @Test fun newChaptersOnlyForNovelsBeingRead() {
+        val started = novel(1, progress = 1).copy(unread = 2)
+        val before = listOf(started, novel(2), novel(3, progress = 1), novel(4, progress = 1))
+        val after = listOf(
+            started.copy(chaptersFetched = 5),
+            novel(2).copy(chaptersFetched = 9), // never opened
+            novel(3, progress = 1), // nothing new
+            novel(4, progress = 1).copy(chaptersFetched = 9, readAt = "x", shelfHiddenReadAt = "x"), // removed from Reading
+            novel(5, progress = 1), // not here before: started on another device
+        )
+        // readAt null = shelfHiddenReadAt null would count as hidden, so the started ones carry a date.
+        fun dated(l: List<LibraryNovel>) = l.map { if (it.readAt == null && it.progressChapterId != null) it.copy(readAt = "2026-12-01T00:00:00Z") else it }
+        assertEquals(listOf(1L to 2), newChapters(dated(before), dated(after)).map { it.first.id to it.second })
+    }
 }

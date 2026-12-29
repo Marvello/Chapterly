@@ -1,5 +1,7 @@
 package com.chapterly.app.reader
 
+import kotlinx.coroutines.sync.Mutex
+
 /** In-memory [ReaderStore] for tests (web lib/reader/testStore.ts). */
 open class MemoryStore : ReaderStore {
     var library: List<LibraryNovel>? = null
@@ -10,6 +12,11 @@ open class MemoryStore : ReaderStore {
     var account: Account? = null
     var clean: Int? = null
 
+    val history = mutableListOf<SyncRun>()
+
+    override val syncLock = Mutex()
+    override suspend fun runs() = history.toList()
+    override suspend fun logRun(run: SyncRun) { history.add(0, run) }
     override suspend fun getLibrary() = library
     override suspend fun setLibrary(lib: List<LibraryNovel>) { library = lib }
     override suspend fun applyPosition(p: ReaderPosition) {

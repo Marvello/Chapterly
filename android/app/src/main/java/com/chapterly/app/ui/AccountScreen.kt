@@ -1,5 +1,9 @@
 package com.chapterly.app.ui
 
+import androidx.compose.material3.Button
+import androidx.compose.ui.platform.LocalContext
+import com.chapterly.app.app
+import com.chapterly.app.update.UpdateState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -64,7 +68,7 @@ fun AccountScreen(env: Env) {
             add("Name" to (a.name ?: "—"))
             add("Email" to a.email)
             add("Sign-in" to a.signIn.joinToString(", ").ifEmpty { "—" })
-            add("Version" to "server ${a.version} · app ${BuildConfig.VERSION_NAME}")
+            add("Version" to "server ${a.version} · app ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nBuilt ${BuildConfig.BUILD_TIME}")
             if (online) add("Worker" to if (workerDown(a.workerSeenAt, a.tickMin)) "Not running (last seen ${relativeTime(a.workerSeenAt)})"
                 else "Running, seen ${relativeTime(a.workerSeenAt)}")
         }
@@ -104,6 +108,12 @@ fun AccountScreen(env: Env) {
                 }
             }
         }
+        val updater = LocalContext.current.app.updater
+        if (updater.state != UpdateState.None) {
+            Button(onClick = updater::show, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("App update available") }
+        }
+        BackgroundCard()
+        OutlinedButton(onClick = { env.nav.push(Route.SyncHistory) }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Sync history") }
         if (online) {
             OutlinedButton(
                 onClick = { signingOut = true; scope.launch { env.signOut() } }, enabled = !signingOut,

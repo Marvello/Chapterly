@@ -17,7 +17,11 @@ import com.chapterly.app.reader.TocEntry
 import com.chapterly.app.reader.apiJson
 import com.chapterly.app.reader.mergeOutbox
 import com.chapterly.app.reader.rowJson
+import com.chapterly.app.reader.MAX_RUNS
+import com.chapterly.app.reader.SyncRun
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -38,6 +42,7 @@ class SqliteStore(context: Context) : ReaderStore {
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
     private val appContext = context.applicationContext
+    override val syncLock = Mutex()
 
     private suspend fun <T> io(block: SQLiteDatabase.() -> T): T = withContext(Dispatchers.IO) { helper.writableDatabase.block() }
 
@@ -160,11 +165,23 @@ class SqliteStore(context: Context) : ReaderStore {
         }
     }
 
-    /** Sign-out: every cached chapter, toc, the library, unsent progress and pins. */
-    suspend fun wipe() = withContext(Dispatchers.IO) {
-        helper.close()
-        appContext.deleteDatabase(NAME)
+    override suspend fun runs() = io { runsKv() }
+    private fun SQLiteDatabase.runsKv() = getKv("sync_runs")?.let { apiJson.decodeFromString<List<SyncRun>>(it) }.orEmpty()
+
+    override suspend fun logRun(run: SyncRun) = io {
+        try {
+            setKv("sync_runs", apiJson.encodeToString((listOf(run) + runsKv()).take(MAX_RUNS)))
+        } catch (_: SQLiteFullException) { /* history only: never fail a sync over it */ }
         Unit
+    }
+
+    /** Sign-out: every cached chapter, toc, the library, unsent progress and pins. */
+    suspend fun wipe() = syncLock.withLock {
+        withContext(Dispatchers.IO) {
+            helper.close()
+            appContext.deleteDatabase(NAME)
+            Unit
+        }
     }
 
     /** Bytes the database takes on disk (Account tab). */

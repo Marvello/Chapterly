@@ -1,5 +1,7 @@
 package com.chapterly.app.ui
 
+import androidx.compose.runtime.key
+import com.chapterly.app.OpenTarget
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -45,6 +47,7 @@ sealed interface Route {
     data class Novel(val id: Long) : Route
     data class Reader(val novelId: Long, val chapterId: Long) : Route
     data class Manage(val id: Long) : Route
+    data object SyncHistory : Route
 }
 
 /** In-app back stack (web: query-string views). The tab a novel was opened from is where its back bar returns. */
@@ -66,7 +69,16 @@ class Nav {
 }
 
 /** Everything the signed-in screens share. */
-class Env(val session: Session, val manage: HttpReaderApi, val prefs: DevicePrefs, val nav: Nav, val signOut: suspend () -> Unit)
+class Env(val session: Session, val manage: HttpReaderApi, val prefs: DevicePrefs, val nav: Nav, val signOut: suspend () -> Unit) {
+    /** From a notification or the widget. A novel this account doesn't have, or the one being read, changes nothing. */
+    suspend fun open(target: OpenTarget) {
+        val novel = session.library().find { it.id == target.novelId } ?: return
+        if ((nav.top as? Route.Reader)?.novelId == novel.id) return
+        nav.tab(Tab.READING)
+        nav.push(Route.Novel(novel.id))
+        if (target.read) novel.progressChapterId?.let { nav.push(Route.Reader(novel.id, it)) }
+    }
+}
 
 @Composable
 fun Shell(env: Env) {
@@ -92,8 +104,10 @@ fun Shell(env: Env) {
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
 
     when (val r = nav.top) {
-        is Route.Reader -> ReaderScreen(env, r.novelId, r.chapterId)
-        is Route.Novel -> NovelScreen(env, r.id)
+        // Keyed: a notification can swap one novel for another in place, and the reader's state must not carry over.
+        is Route.Reader -> key(r) { ReaderScreen(env, r.novelId, r.chapterId) }
+        is Route.Novel -> key(r) { NovelScreen(env, r.id) }
+        Route.SyncHistory -> SyncHistoryScreen(env)
         is Route.Manage -> ManageScreen(env, r.id)
         is Route.Tabs -> Scaffold(
             bottomBar = {

@@ -53,6 +53,9 @@ fun pct(part: Number, whole: Number): Int {
     return if (w > 0) floor(part.toDouble() / w * 100).toInt().coerceIn(0, 100) else 0
 }
 
+/** Position among the fetched chapters, as the reader's top bar counts it. */
+fun position(n: LibraryNovel) = n.chaptersFetched - (n.unread ?: 0)
+
 /** How far through the fetched chapters the reader is, 0..1. */
 fun readProgress(n: LibraryNovel): Double {
     val unread = n.unread ?: return 0.0

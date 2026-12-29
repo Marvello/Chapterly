@@ -1,3 +1,5 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -28,9 +30,32 @@ android {
         applicationId = "com.chapterly.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = versionProps.getProperty("versionCode").toInt()
-        versionName = versionProps.getProperty("versionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"${localProp("CHAPTERLY_SERVER_URL") ?: ""}\"")
+        // In-app updates; fastlane puts its .env in the environment, other builds have none and never check.
+        buildConfigField("String", "ZEALOT_ENDPOINT", "\"${localProp("ZEALOT_ENDPOINT") ?: ""}\"")
+        // shortcut: the configuration cache keeps this until a build input changes; every release changes version.properties.
+        buildConfigField("String", "BUILD_TIME", "\"${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))}\"")
+    }
+
+    // One Zealot channel each (vitalix pattern); separate app IDs, so both install side by side. Same signing key.
+    flavorDimensions += "environment"
+    productFlavors {
+        create("production") {
+            dimension = "environment"
+            versionCode = versionProps.getProperty("production.versionCode").toInt()
+            versionName = versionProps.getProperty("production.versionName")
+            manifestPlaceholders["appName"] = "Chapterly"
+            buildConfigField("String", "ZEALOT_CHANNEL_KEY", "\"${localProp("ZEALOT_PROD_CHANNEL_KEY") ?: ""}\"")
+        }
+        create("beta") {
+            dimension = "environment"
+            applicationIdSuffix = ".beta"
+            versionCode = versionProps.getProperty("beta.versionCode").toInt()
+            versionName = versionProps.getProperty("beta.versionName")
+            manifestPlaceholders["appName"] = "Chapterly Beta"
+            buildConfigField("String", "ZEALOT_CHANNEL_KEY", "\"${localProp("ZEALOT_BETA_CHANNEL_KEY") ?: ""}\"")
+        }
     }
 
     signingConfigs {
@@ -68,6 +93,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -92,4 +118,9 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    constraints {
+        // Lint's own classpath pulls the same vulnerable versions as AGP: same floors as the root buildscript.
+        libs.bundles.buildcp.floors.get().forEach { add("androidLintTool", it) }
+    }
 }

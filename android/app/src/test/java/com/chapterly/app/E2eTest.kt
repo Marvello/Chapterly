@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.chapterly.app.data.SqliteStore
 import com.chapterly.app.net.AuthClient
@@ -14,12 +15,15 @@ import com.chapterly.app.net.PersistentCookieJar
 import com.chapterly.app.reader.AuthException
 import com.chapterly.app.reader.BadRequestException
 import com.chapterly.app.reader.Position
+import com.chapterly.app.reader.ReaderPosition
 import com.chapterly.app.reader.Session
 import com.chapterly.app.ui.ChapterlyTheme
 import com.chapterly.app.ui.DevicePrefs
 import com.chapterly.app.ui.Env
 import com.chapterly.app.ui.Nav
+import com.chapterly.app.ui.Route
 import com.chapterly.app.ui.Shell
+import com.chapterly.app.ui.Tab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -39,7 +43,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Against a live Chapterly web server seeded with two novels ("Long Road": 30 chapters, last 2 failing; "Short Story": 5)
- * and user t@x.io, freshly seeded per run (android/README.md). Run: CHAPTERLY_E2E_URL=http://localhost:3911/ ./gradlew testDebugUnitTest --tests '*E2eTest*'.
+ * and user t@x.io, freshly seeded per run (android/README.md). Run: CHAPTERLY_E2E_URL=http://localhost:3911/ ./gradlew testProductionDebugUnitTest --tests '*E2eTest*'.
  * The server's AUTH_URL must be that same origin (CSRF). Skipped without the variable.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -136,5 +140,20 @@ class E2eTest {
         assertTrue("hidden watermark stays hidden", compose.onAllNodesWithText("WATERMARK", substring = true).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithContentDescription("Reading settings").assertExists()
         compose.onNodeWithText("Account").assertDoesNotExist() // tabs hidden in the reader
+
+        // A notification for another novel while reading: its reader opens, with none of the first one's state.
+        val long = runBlocking { store.getLibrary()!!.first { it.title == "Long Road" } }
+        runBlocking {
+            val toc = api.toc(long.id)
+            store.applyPosition(ReaderPosition(long.id, toc[4].id, toc[4].idx, 0.0, "2026-12-01T00:00:00Z")) // on the phone only: the server is shared with the other test
+        }
+        compose.runOnIdle { runBlocking { env.open(OpenTarget(long.id, read = true)) } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Para 0 of 4", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { runBlocking { env.open(OpenTarget(999, read = true)) } } // not in this library: ignored
+        compose.runOnIdle { assertEquals(long.id, (env.nav.top as Route.Reader).novelId) }
+
+        compose.runOnIdle { env.nav.tab(Tab.ACCOUNT) }
+        compose.onNodeWithText("Sync history").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("in the app", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }

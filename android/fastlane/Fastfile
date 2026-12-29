@@ -1,51 +1,68 @@
-# Release to Zealot (vitalix android/fastlane pattern, one channel). Needs fastlane/.env (gitignored):
-#   ZEALOT_ENDPOINT, ZEALOT_TOKEN, ZEALOT_CHANNEL_KEY
+# Release to Zealot (vitalix android/fastlane pattern, a beta and a production channel). Needs fastlane/.env (gitignored):
+#   ZEALOT_ENDPOINT, ZEALOT_TOKEN, ZEALOT_BETA_CHANNEL_KEY, ZEALOT_PROD_CHANNEL_KEY
 # and the signing keys CHAPTERLY_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD in local.properties.
 default_platform(:android)
 
 VERSION_FILE = File.expand_path("../version.properties", __dir__)
 ANDROID_DIR = File.expand_path("..", __dir__)
 
-def bump_version(type)
+def bump_version(flavor, type)
   props = File.readlines(VERSION_FILE).to_h { |l| l.strip.split("=", 2) }
-  code = props["versionCode"].to_i + 1
-  major, minor, patch = props["versionName"].split(".").map(&:to_i)
+  code = props["#{flavor}.versionCode"].to_i + 1
+  major, minor, patch = props["#{flavor}.versionName"].split(".").map(&:to_i)
   name = case type
          when :major then "#{major + 1}.0.0"
          when :minor then "#{major}.#{minor + 1}.0"
          else "#{major}.#{minor}.#{patch + 1}"
          end
-  File.write(VERSION_FILE, "versionCode=#{code}\nversionName=#{name}\n")
-  UI.success "#{props["versionName"]} (#{props["versionCode"]}) → #{name} (#{code})"
+  props["#{flavor}.versionCode"] = code
+  props["#{flavor}.versionName"] = name
+  File.write(VERSION_FILE, props.map { |k, v| "#{k}=#{v}\n" }.join)
+  UI.success "#{flavor}: #{name} (#{code})"
   { code: code, name: name }
 end
 
-# Release notes: subjects of commits that touched android/ since the previous release's "bump to" commit.
-def changelog
+# Release notes: subjects of commits that touched android/ since the flavor's previous "bump <flavor> to" commit.
+def changelog(flavor)
   git = ["git", "-C", ANDROID_DIR]
-  last = IO.popen(git + ["log", "-1", "--format=%H", "--grep=^bump android to"], &:read).strip
+  last = IO.popen(git + ["log", "-1", "--format=%H", "--grep=^bump #{flavor} to"], &:read).strip
   range = last.empty? ? "HEAD" : "#{last}..HEAD"
   notes = IO.popen(git + ["log", "--no-merges", "--format=- %s", range, "--", ".", ":!version.properties", ":!fastlane",
                           ":!Gemfile", ":!Gemfile.lock"], &:read).strip
   notes.empty? ? "- Maintenance build" : notes
 end
 
+# Tests, bump, signed build, upload, commit the bump.
+def ship(flavor, channel_env:, release_type:, bump:)
+  # Read before the bump, so a missing key stops the release with version.properties untouched.
+  endpoint, token, channel_key = ["ZEALOT_ENDPOINT", "ZEALOT_TOKEN", channel_env].map do |key|
+    ENV[key].to_s.empty? ? UI.user_error!("#{key} is not set (fastlane/.env)") : ENV[key]
+  end
+  variant = flavor.capitalize
+  gradle(task: "test#{variant}DebugUnitTest")
+  notes = changelog(flavor)
+  v = bump_version(flavor, (bump || "patch").to_sym)
+  gradle(task: "clean assemble#{variant}Release")
+  zealot(
+    endpoint: endpoint,
+    token: token,
+    channel_key: channel_key,
+    changelog: notes,
+    release_type: release_type,
+    branch: git_branch,
+    git_commit: last_git_commit[:commit_hash]
+  )
+  git_commit(path: "version.properties", message: "bump #{flavor} to #{v[:name]} (#{v[:code]})")
+end
+
 platform :android do
-  desc "Tests, bump version.properties (bump:major|minor|patch, default patch), assembleRelease, upload to Zealot, commit the bump. Example: fastlane android release bump:minor"
-  lane :release do |options|
-    gradle(task: "testDebugUnitTest")
-    notes = changelog
-    v = bump_version((options[:bump] || "patch").to_sym)
-    gradle(task: "clean assembleRelease")
-    zealot(
-      endpoint: ENV["ZEALOT_ENDPOINT"],
-      token: ENV["ZEALOT_TOKEN"],
-      channel_key: ENV["ZEALOT_CHANNEL_KEY"],
-      changelog: notes,
-      release_type: "release",
-      branch: git_branch,
-      git_commit: last_git_commit[:commit_hash]
-    )
-    git_commit(path: "version.properties", message: "bump android to #{v[:name]} (#{v[:code]})")
+  desc "Release Chapterly Beta to Zealot (bump:major|minor|patch, default patch). Example: fastlane android beta bump:minor"
+  lane :beta do |options|
+    ship("beta", channel_env: "ZEALOT_BETA_CHANNEL_KEY", release_type: "beta", bump: options[:bump])
+  end
+
+  desc "Release Chapterly to Zealot (bump:major|minor|patch, default patch). Example: fastlane android production bump:minor"
+  lane :production do |options|
+    ship("production", channel_env: "ZEALOT_PROD_CHANNEL_KEY", release_type: "release", bump: options[:bump])
   end
 end

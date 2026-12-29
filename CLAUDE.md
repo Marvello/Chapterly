@@ -99,8 +99,17 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
 
 ## Android app (android/)
 - Native Kotlin/Compose (`com.chapterly.app`), own Gradle build. Build/test from `android/`:
-  `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk ./gradlew testDebugUnitTest assembleDebug --no-configuration-cache`.
+  `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk ./gradlew testProductionDebugUnitTest assembleProductionDebug --no-configuration-cache`.
   Plan + phase status: `common-tech/tasks/chapterly/todo.md`.
+- Flavors `production` (`com.chapterly.app`) and `beta` (`com.chapterly.app.beta`): own version in `version.properties`, own
+  Zealot channel and fastlane lane, same signing key.
+- `ChapterlyApp` holds the one store and cookie jar the screens, `BackgroundSync` and the widget share; never build a second one.
+  Every sync and the sign-out wipe take `ReaderStore.syncLock`. `BackgroundSync` (WorkManager, 4 h, needs network) syncs, notifies
+  about new chapters in novels on the Reading tab and about app updates; cancelled on sign-out. Full syncs log to `SyncLog.kt` (Account → Sync history).
+- Session cookies are saved encrypted (`data/CookieVault.kt`, Android Keystore key); unreadable = signed out, never saved in clear.
+- `update/Updater.kt`: newest release of this app ID in the flavor's Zealot channel, same-origin https URL only. Zealot's version name is
+  `release_version` (`version` is its upload counter). Keys come from the environment fastlane sets: a plain Gradle build never checks.
+- CI: `.woodpecker/android.yaml` (unit tests + debug build; needs Trusted → Volumes).
 - Talks to the web server's own endpoints (no separate API). Auth = Auth.js cookies in `net/PersistentCookieJar`
   (only persistent cookies saved; name-agnostic, so `authjs.*` vs `__Secure-authjs.*` doesn't matter). Sign-in success is
   always decided by `GET /api/auth/session`, never by status code. Login options come from public `GET /api/auth/config`
@@ -119,5 +128,5 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
 - Reader: a LazyColumn of paragraphs (`AnnotatedString.fromHtml`, after `stripHidden` drops inline `display:none` — Android's HTML
   parser ignores CSS). Position = top paragraph + share scrolled off ÷ paragraph count, so fractions are per paragraph, not pixels.
   Rotation keeps state (`configChanges` in the manifest).
-- Tests: `./gradlew testDebugUnitTest` (JVM + Robolectric, no emulator; this host has no KVM). `android/e2e/run.sh` seeds a scratch DB,
+- Tests: `./gradlew testProductionDebugUnitTest` (JVM + Robolectric, no emulator; this host has no KVM). `android/e2e/run.sh` seeds a scratch DB,
   starts `next dev` on :3911 and runs `E2eTest` against it (sync, progress, every manage action, screens); skipped without `CHAPTERLY_E2E_URL`.

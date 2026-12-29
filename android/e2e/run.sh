@@ -10,4 +10,4 @@ node android/e2e/seed.js >/dev/null
 web=$!
 trap 'kill $web 2>/dev/null; pkill -f "next dev -p 3911" 2>/dev/null; rm -rf "$dir"' EXIT
 for _ in $(seq 60); do curl -sf localhost:3911/api/health >/dev/null && break; sleep 2; done
-cd android && CHAPTERLY_E2E_URL=http://localhost:3911/ ./gradlew testDebugUnitTest --tests '*E2eTest*' "$@"
+cd android && CHAPTERLY_E2E_URL=http://localhost:3911/ ./gradlew testProductionDebugUnitTest --tests '*E2eTest*' "$@"

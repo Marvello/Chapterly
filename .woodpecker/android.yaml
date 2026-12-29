@@ -1,0 +1,56 @@
+# Woodpecker CI (tower): Android unit tests + debug build. No signing, no secrets; releases go through fastlane.
+# SDK + Gradle caches live in named docker volumes (repo setting Trusted → Volumes); the SDK one is shared with vitalix.
+when:
+  - event: push
+    branch: main
+    path: { include: ["android/**", ".woodpecker/android.yaml"] }
+  - event: pull_request
+    path: { include: ["android/**", ".woodpecker/android.yaml"] }
+  - event: manual
+
+steps:
+  build:
+    image: eclipse-temurin:21-jdk   # = gradle/gradle-daemon-jvm.properties, so Gradle downloads no other JDK
+    volumes:
+      - woodpecker-android-sdk:/opt/android-sdk
+      - woodpecker-gradle-chapterly:/root/.gradle
+    environment:
+      ANDROID_HOME: /opt/android-sdk
+    commands:
+      # First run only: Android command-line tools (pinned + sha1-checked), then accept the SDK licence.
+      # These tools replaced `sdkmanager --licenses` (now a no-op) with the `android` CLI, whose
+      # `sdk install` writes licenses/android-sdk-license; AGP then fetches the platform/build-tools it needs.
+      - |
+        set -eu
+        CLI="$$ANDROID_HOME/cmdline-tools/latest/bin/android"
+        if [ ! -x "$$CLI" ]; then
+          apt-get update -qq && apt-get install -y -qq unzip curl >/dev/null
+          curl -fsSLo /tmp/clt.zip https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+          echo "004febf4fc1c08a429c3a8bb9811ce5b48c69652  /tmp/clt.zip" | sha1sum -c -
+          rm -rf /tmp/clt "$$ANDROID_HOME/cmdline-tools/latest" && unzip -q /tmp/clt.zip -d /tmp/clt
+          mkdir -p "$$ANDROID_HOME/cmdline-tools" && mv /tmp/clt/cmdline-tools "$$ANDROID_HOME/cmdline-tools/latest"
+        fi
+        [ -f "$$ANDROID_HOME/licenses/android-sdk-license" ] || "$$CLI" --no-metrics sdk --sdk="$$ANDROID_HOME" install platform-tools
+      - cd android && ./gradlew --no-daemon testProductionDebugUnitTest assembleProductionDebug
+
+  # Telegram alert on finish, pass or fail (global secrets telegram_token, telegram_chat_id, telegram_thread_id).
+  # $$ defers shell vars to runtime: CI_PIPELINE_STATUS is only known then, and the commit message stays data.
+  notify:
+    image: curlimages/curl
+    when:
+      - status: [success, failure]
+    failure: ignore   # a Telegram outage must not fail the build
+    environment:
+      TG_TOKEN: { from_secret: telegram_token }
+      TG_CHAT: { from_secret: telegram_chat_id }
+      TG_THREAD: { from_secret: telegram_thread_id }
+    commands:
+      - |
+        [ "$$CI_PIPELINE_STATUS" = success ] && ICON="✅" || ICON="❌"
+        MSG=$$(printf '%s\n' "$$CI_COMMIT_MESSAGE" | head -n1)
+        curl -sS --fail-with-body "https://api.telegram.org/bot$$TG_TOKEN/sendMessage" \
+          --data-urlencode "chat_id=$$TG_CHAT" \
+          --data-urlencode "message_thread_id=$$TG_THREAD" \
+          --data-urlencode "text=$$ICON ${CI_REPO} · ${CI_WORKFLOW_NAME} #${CI_PIPELINE_NUMBER} $$CI_PIPELINE_STATUS
+        ${CI_COMMIT_BRANCH} ${CI_COMMIT_SHA:0:7}: $$MSG
+        ${CI_PIPELINE_URL}"

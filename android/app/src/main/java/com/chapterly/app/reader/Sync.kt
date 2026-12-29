@@ -1,5 +1,7 @@
 package com.chapterly.app.reader
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 // Port of web/lib/reader/sync.ts + fetchChapter.ts. One sync pass: send unsent progress, refresh the library,
@@ -29,6 +31,11 @@ interface ReaderApi {
 }
 
 interface ReaderStore {
+    /** Held by every sync and by the wipe, so the app and the background worker never write at the same time. */
+    val syncLock: Mutex
+    /** Sync history, newest first, at most [MAX_RUNS]. */
+    suspend fun runs(): List<SyncRun>
+    suspend fun logRun(run: SyncRun)
     suspend fun getLibrary(): List<LibraryNovel>?
     suspend fun setLibrary(lib: List<LibraryNovel>)
     suspend fun applyPosition(p: ReaderPosition)
@@ -79,7 +86,10 @@ suspend fun localLibrary(store: ReaderStore): List<LibraryNovel> {
     return store.getLibrary().orEmpty().map { n -> pending[n.id]?.let { withPending(n, it, store.getToc(n.id)) } ?: n }
 }
 
-suspend fun syncOnce(store: ReaderStore, api: ReaderApi, flushOnly: Boolean = false): SyncResult {
+suspend fun syncOnce(store: ReaderStore, api: ReaderApi, flushOnly: Boolean = false): SyncResult =
+    store.syncLock.withLock { syncLocked(store, api, flushOnly) }
+
+private suspend fun syncLocked(store: ReaderStore, api: ReaderApi, flushOnly: Boolean): SyncResult {
     var progressError: String? = null
     for (e in store.outbox()) {
         if (e.uid == null) continue // not stamped yet (Session stamps it once the uid is known); the server would 400 it

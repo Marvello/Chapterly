@@ -6,13 +6,13 @@ help: ## Show this help
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
 build: ## Build the debug APK
-	$(GRADLE) assembleDebug
+	$(GRADLE) assembleProductionDebug
 
 test: ## Run unit tests
-	$(GRADLE) testDebugUnitTest
+	$(GRADLE) testProductionDebugUnitTest
 
 lint: ## Run lint
-	$(GRADLE) lintDebug
+	$(GRADLE) lintProductionDebug
 
 check: ## Run all checks
 	$(GRADLE) check
@@ -20,5 +20,8 @@ check: ## Run all checks
 clean: ## Clean build outputs
 	$(GRADLE) clean
 
-release: ## Test, bump version, build the signed APK, upload to Zealot (needs fastlane/.env + signing keys)
-	bundle exec fastlane android release
+beta: ## Test, bump, build the signed beta APK, upload to Zealot (needs fastlane/.env + signing keys)
+	bundle exec fastlane android beta
+
+production: ## Same for the production APK
+	bundle exec fastlane android production
