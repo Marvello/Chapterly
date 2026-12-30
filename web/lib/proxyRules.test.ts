@@ -4,7 +4,7 @@ import { proxyDecision } from "./proxyRules";
 it("signed out: API → 401, pages → login, public files pass", () => {
   expect(proxyDecision("/api/reader/library", false)).toBe("unauthorized");
   expect(proxyDecision("/read", false)).toBe("login");
-  for (const p of ["/login", "/api/auth/signin", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"]) {
+  for (const p of ["/login", "/api/auth/signin", "/api/health", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png", "/.well-known/assetlinks.json"]) {
     expect(proxyDecision(p, false)).toBe("next");
   }
 });

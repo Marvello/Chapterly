@@ -2,7 +2,8 @@
 // redirect and receive the login page's HTML); the PWA manifest, service worker and icons are public
 // because browsers fetch the manifest without cookies.
 export const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health", "/robots.txt", "/icon.svg",
-  "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"];
+  "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png",
+  "/.well-known/assetlinks.json"]; // Android checks it before handing the app its sign-in result
 
 export function proxyDecision(path: string, signedIn: boolean): "next" | "unauthorized" | "login" {
   if (signedIn || PUBLIC_PATHS.some(p => path === p || path.startsWith(`${p}/`))) return "next";

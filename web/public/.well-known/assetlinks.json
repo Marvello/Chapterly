@@ -1,0 +1,26 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.chapterly.app",
+      "sha256_cert_fingerprints": [
+        "75:FC:5A:47:30:29:C6:1B:A0:62:B9:26:08:CB:65:C2:22:3B:25:A2:DB:E4:85:AF:B6:58:16:A3:E1:3B:6C:91"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.chapterly.app.beta",
+      "sha256_cert_fingerprints": [
+        "75:FC:5A:47:30:29:C6:1B:A0:62:B9:26:08:CB:65:C2:22:3B:25:A2:DB:E4:85:AF:B6:58:16:A3:E1:3B:6C:91"
+      ]
+    }
+  }
+]
