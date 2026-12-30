@@ -2,6 +2,7 @@ package com.chapterly.app.ui
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -229,6 +230,8 @@ fun SsoScreen(auth: AuthClient, jar: PersistentCookieJar, csrf: String, idpName:
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
             WebView(ctx).apply {
+                // Without this WebView assumes WRAP_CONTENT and lays pages out at zero viewport height: authentik (100dvh) is blank.
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true // authentik's login page crashes (blank) when localStorage is null
                 webViewClient = object : WebViewClient() {
