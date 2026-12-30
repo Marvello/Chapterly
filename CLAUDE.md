@@ -114,9 +114,11 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
   (only persistent cookies saved; name-agnostic, so `authjs.*` vs `__Secure-authjs.*` doesn't matter). Sign-in success is
   always decided by `GET /api/auth/session`, never by status code. Login options come from public `GET /api/auth/config`
   (`{ passwordLogin, oidcName }`); the server address must be https.
-- OIDC runs in a WebView (DOM storage must stay on: authentik's page renders blank without `localStorage`; `layoutParams` must stay MATCH_PARENT: else `100dvh` = 0, blank too): app copies its csrf cookie into `CookieManager`, `postUrl`s `/api/auth/signin/oidc`, stops when
-  the WebView returns to the Chapterly origin (`/login` = failure), copies cookies back, then `/api/auth/session` re-sets the
-  session cookie with its expiry. A 401 from `/api/reader/*` (`SignedOutInterceptor`) clears the jar → login.
+- OIDC runs in the browser's Auth Tab (`openAuthTab`), never a WebView: a WebView signs passkeys with an `android:apk-key-hash`
+  origin, which authentik refuses. The app posts `/api/auth/signin/oidc` itself (state + PKCE cookies stay in its jar), opens the IdP,
+  gets the `/api/auth/callback/oidc?…` address back and requests it itself, then asks `/api/auth/session`. The browser hands that
+  address only to apps in `web/public/.well-known/assetlinks.json` (release key, public in `PUBLIC_PATHS`), so debug-signed builds
+  can't finish SSO. A 401 from `/api/reader/*` (`SignedOutInterceptor`) clears the jar → login.
 - Manage actions for the app are JSON routes over `web/lib/reader/manage.ts` (same validation + db.js calls as `app/actions.ts`;
   change both together): `POST /api/reader/novels` (add), `POST|DELETE|GET /api/reader/novels/[id]` (`{action, value?}`: check,
   retry, pause, resume, interval, series, epub, hide; delete; failing chapters), `POST /api/reader/check-all`. Every state change

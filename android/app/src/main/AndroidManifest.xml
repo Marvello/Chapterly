@@ -9,6 +9,13 @@
     <!-- Account tab: "Allow background sync", for phones that hold back closed apps. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Sign-in: see which installed browsers offer an Auth Tab. -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ChapterlyApp"
         android:allowBackup="false"

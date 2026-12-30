@@ -55,6 +55,23 @@ class AuthClient(val base: HttpUrl, private val http: OkHttpClient) {
         return session()
     }
 
+    /** Starts OIDC: the state and PKCE cookies stay in the jar. Returns the IdP page to open in the browser. */
+    suspend fun startOidc(): HttpUrl {
+        val form = FormBody.Builder().add("csrfToken", csrf()).add("callbackUrl", base.toString()).build()
+        return call(Request.Builder().url(url("/api/auth/signin/oidc")).post(form).build()) { response ->
+            response.header("Location")?.toHttpUrlOrNull()?.takeIf { it.isHttps && it.host != base.host }
+                ?: throw IOException("No IdP address in the sign-in answer")
+        }
+    }
+
+    /** Finishes OIDC with the address the IdP sent the browser back to. Null = failed or not our callback. */
+    suspend fun finishOidc(returned: String?): User? {
+        val callback = returned?.toHttpUrlOrNull() ?: return null
+        if (callback.newBuilder().query(null).fragment(null).build() != url(OIDC_CALLBACK)) return null
+        call(Request.Builder().url(callback).build()) { } // 302 either way
+        return session()
+    }
+
     /** Server-side sign-out (clears the session cookie). Callers clear the jar themselves afterwards. */
     suspend fun signOut() {
         val form = FormBody.Builder().add("csrfToken", csrf()).add("callbackUrl", base.toString()).build()
@@ -75,6 +92,8 @@ class AuthClient(val base: HttpUrl, private val http: OkHttpClient) {
     private fun Response.ok(): Response = also { if (!isSuccessful) throw IOException("HTTP $code for ${request.url.encodedPath}") }
 
     companion object {
+        const val OIDC_CALLBACK = "/api/auth/callback/oidc"
+
         /** Parses a user-entered server address; only https (the session cookie must not travel in clear). */
         fun parseBase(input: String): HttpUrl? {
             val trimmed = input.trim().trimEnd('/')

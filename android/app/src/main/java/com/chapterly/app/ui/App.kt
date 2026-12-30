@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.auth.AuthTabIntent
 import com.chapterly.app.BackgroundSync
 import com.chapterly.app.BuildConfig
 import com.chapterly.app.ChapterlyApp
@@ -29,7 +30,7 @@ import androidx.core.content.edit
 import com.chapterly.app.net.AuthClient
 import com.chapterly.app.net.AuthConfig
 import com.chapterly.app.net.User
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import com.chapterly.app.net.HttpReaderApi
 import com.chapterly.app.reader.Session
 import java.io.IOException
@@ -38,8 +39,7 @@ import java.io.IOException
 private sealed interface Screen {
     data object Loading : Screen
     data class Server(val initial: String = "", val error: String? = null) : Screen
-    data class Login(val auth: AuthClient, val config: AuthConfig, val failed: Boolean = false) : Screen
-    data class Sso(val auth: AuthClient, val config: AuthConfig, val csrf: String) : Screen
+    data class Login(val auth: AuthClient, val config: AuthConfig) : Screen
     data class Home(val auth: AuthClient) : Screen
 }
 
@@ -54,6 +54,9 @@ fun App(app: ChapterlyApp, target: OpenTarget?, onOpened: () -> Unit) {
     val http = remember { AuthClient.httpClient(jar) { jar.clear(); boot++ } }
     val devicePrefs = remember { DevicePrefs(prefs) }
     var live by remember { mutableStateOf<Session?>(null) } // the signed-in screens' session, stopped before any wipe
+
+    val authTabResult = remember { Channel<AuthTabIntent.AuthResult>(Channel.CONFLATED) }
+    val authTab = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) { authTabResult.trySend(it) }
 
     /** The phone's reader data is per device, not per user: stop syncing, then delete it. */
     suspend fun wipeStore() {
@@ -109,15 +112,19 @@ fun App(app: ChapterlyApp, target: OpenTarget?, onOpened: () -> Unit) {
         is Screen.Login -> LoginScreen(
             config = s.config,
             host = s.auth.base.host,
-            initialError = s.failed,
             onPassword = { email, password -> s.auth.signInPassword(email, password)?.also { enter(s.auth, it) } != null },
-            onSso = { screen = Screen.Sso(s.auth, s.config, s.auth.csrf()) },
+            onSso = {
+                val idp = s.auth.startOidc()
+                if (!openAuthTab(app, authTab, idp, s.auth.base)) "Signing in needs an up-to-date Chrome on this phone."
+                else authTabResult.receive().let { result ->
+                    if (result.resultCode == AuthTabIntent.RESULT_CANCELED) null
+                    else s.auth.finishOidc(result.resultUri?.toString()).let { user ->
+                        if (user == null) SIGN_IN_FAILED else { enter(s.auth, user); null }
+                    }
+                }
+            },
             onChangeServer = { screen = Screen.Server(s.auth.base.toString()) },
         )
-        is Screen.Sso -> SsoScreen(s.auth, jar, s.csrf, s.config.oidcName ?: "SSO",
-            onCancel = { screen = Screen.Login(s.auth, s.config) }) { user ->
-            if (user != null) scope.launch { enter(s.auth, user) } else screen = Screen.Login(s.auth, s.config, failed = true)
-        }
         is Screen.Home -> {
             val env = remember(s.auth) {
                 val api = HttpReaderApi(s.auth.base, http)

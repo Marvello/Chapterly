@@ -1,13 +1,10 @@
 package com.chapterly.app.ui
 
-import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
+import android.content.Context
+import android.content.Intent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.browser.auth.AuthTabIntent
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,19 +42,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import com.chapterly.app.net.AuthClient
 import com.chapterly.app.net.AuthConfig
-import com.chapterly.app.net.PersistentCookieJar
-import com.chapterly.app.net.User
 import kotlinx.coroutines.launch
-import okhttp3.Cookie
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
-import java.net.URLEncoder
 
-private const val SIGN_IN_FAILED = "Sign-in failed." // one message for every failure, as web LoginForm (security.md #5)
+internal const val SIGN_IN_FAILED = "Sign-in failed." // one message for every failure, as web LoginForm (security.md #5)
 
 @Composable
 private fun Centered(content: @Composable ColumnScope.() -> Unit) {
@@ -122,9 +113,8 @@ fun ServerScreen(initial: String, initialError: String?, onServer: suspend (Http
 fun LoginScreen(
     config: AuthConfig,
     host: String,
-    initialError: Boolean,
     onPassword: suspend (String, String) -> Boolean,
-    onSso: suspend () -> Unit,
+    onSso: suspend () -> String?, // what went wrong; null = signed in or the user closed the tab
     onChangeServer: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -132,31 +122,32 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var ssoLoading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(initialError) }
+    var error by remember { mutableStateOf<String?>(null) }
     val oidcName = config.oidcName
 
-    // common-tech tech-standard/sso-loading-state.md: busy until we leave for the IdP; reset on error.
+    // common-tech tech-standard/sso-loading-state.md: busy until the browser tab returns.
     fun sso() {
         if (ssoLoading) return
         ssoLoading = true
-        error = false
+        error = null
         scope.launch {
-            try { onSso() } catch (_: IOException) { ssoLoading = false; error = true }
+            error = try { onSso() } catch (_: IOException) { SIGN_IN_FAILED }
+            ssoLoading = false
         }
     }
 
     fun submit() {
         if (loading || ssoLoading || email.isBlank() || password.isEmpty()) return
         loading = true
-        error = false
+        error = null
         scope.launch {
             val ok = try { onPassword(email.trim(), password) } catch (_: IOException) { false }
-            if (!ok) { loading = false; error = true }
+            if (!ok) { loading = false; error = SIGN_IN_FAILED }
         }
     }
 
     Centered {
-        ErrorText(if (error) SIGN_IN_FAILED else null)
+        ErrorText(error)
         if (oidcName != null) {
             Button(onClick = ::sso, enabled = !loading && !ssoLoading, modifier = Modifier.fillMaxWidth()) {
                 if (ssoLoading) {
@@ -199,62 +190,14 @@ fun LoginScreen(
 }
 
 /**
- * OIDC in a WebView: post the Auth.js sign-in form (csrf cookie copied in from the app's jar), let the
- * IdP run, and stop as soon as the browser comes back to the Chapterly origin. Then copy the cookies
- * back into the jar and ask /api/auth/session, which also re-sets the session cookie with its expiry.
+ * Opens the IdP in the browser's Auth Tab, where passkeys work (in a WebView they carry an app origin the IdP refuses).
+ * The browser returns the callback address only to an app listed in the server's /.well-known/assetlinks.json.
+ * False when no installed browser supports it.
  */
-@SuppressLint("SetJavaScriptEnabled") // the IdP's login pages need JS; no JS bridge is exposed
-@Composable
-fun SsoScreen(auth: AuthClient, jar: PersistentCookieJar, csrf: String, idpName: String, onCancel: () -> Unit, onDone: (User?) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    var finished by remember { mutableStateOf(false) }
-    val cookies = CookieManager.getInstance()
-
-    fun finish(url: String): Boolean {
-        val u = url.toHttpUrlOrNull() ?: return false
-        if (finished || u.host != auth.base.host || u.encodedPath.startsWith("/api/auth/")) return false
-        finished = true
-        val back = u.encodedPath != "/login" // Auth.js sends failures to pages.error = /login?error=…
-        val secure = if (auth.base.isHttps) "; Secure" else ""
-        val pairs = cookies.getCookie(auth.base.toString()).orEmpty().split("; ").filter { '=' in it }
-        jar.add(auth.base, pairs.mapNotNull { Cookie.parse(auth.base, "$it; Path=/; HttpOnly$secure") })
-        cookies.removeAllCookies(null) // the jar owns them from here
-        scope.launch { onDone(if (back) try { auth.session() } catch (_: IOException) { null } else null) }
-        return true
-    }
-
-    BackHandler { cookies.removeAllCookies(null); onCancel() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Text("Sign in with $idpName", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-            WebView(ctx).apply {
-                // Without this WebView assumes WRAP_CONTENT and lays pages out at zero viewport height: authentik (100dvh) is blank.
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true // authentik's login page crashes (blank) when localStorage is null
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                        finish(request.url.toString())
-
-                    override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                        loading = true
-                        if (finish(url)) view.stopLoading()
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String) { loading = false }
-                }
-                val body = "csrfToken=${enc(csrf)}&callbackUrl=${enc(auth.base.toString())}"
-                // The clear is async: copy the csrf cookie in and post only once it's done, or the clear can eat the copy.
-                cookies.removeAllCookies {
-                    jar.loadForRequest(auth.base).forEach { cookies.setCookie(auth.base.toString(), it.toString()) }
-                    cookies.flush()
-                    postUrl(auth.url("/api/auth/signin/oidc").toString(), body.toByteArray())
-                }
-            }
-        })
-    }
+fun openAuthTab(context: Context, launcher: ActivityResultLauncher<Intent>, idp: HttpUrl, server: HttpUrl): Boolean {
+    val browser = listOfNotNull(CustomTabsClient.getPackageName(context, null), "com.android.chrome")
+        .firstOrNull { CustomTabsClient.isAuthTabSupported(context, it) } ?: return false
+    AuthTabIntent.Builder().build().apply { intent.setPackage(browser) }
+        .launch(launcher, idp.toString().toUri(), server.host, AuthClient.OIDC_CALLBACK)
+    return true
 }
-
-private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
