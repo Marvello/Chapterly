@@ -1,5 +1,6 @@
 package com.chapterly.app.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ private suspend fun readState(env: Env, novelId: Long): NovelState {
 fun BackBar(label: String, onBack: () -> Unit) {
     TextButton(onClick = onBack) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        Text(" $label")
+        Text(" $label", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -109,7 +110,7 @@ fun NovelScreen(env: Env, novelId: Long) {
                         s.novel?.description?.let { Text(it, color = t.secondary, fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (start != null) Button(onClick = { read(start) }) { Text(if (s.saved != null) "Continue" else "Start reading") }
                     FilterChip(
                         selected = s.pinned, label = { Text("Download unread") },

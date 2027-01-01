@@ -1,5 +1,8 @@
 package com.chapterly.app.ui
 
+import androidx.compose.ui.unit.em
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -52,10 +55,14 @@ fun ChapterlyTheme(content: @Composable () -> Unit) {
         surface = t.page, onSurface = t.primary, surfaceVariant = t.component, onSurfaceVariant = t.muted,
         surfaceContainer = t.component, surfaceContainerHigh = t.component, surfaceContainerLow = t.component,
         surfaceContainerHighest = t.component, outline = t.edge, outlineVariant = t.edge, error = t.critical,
-        secondaryContainer = t.edge, onSecondaryContainer = t.primary,
+        secondary = t.accent, onSecondary = t.page, secondaryContainer = t.edge, onSecondaryContainer = t.primary,
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalTokens provides t) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme) {
+            // Line height relative to the size: Text(fontSize = 12.sp) would otherwise keep bodyLarge's fixed 24 sp.
+            // Not in the typography: text field labels animate between its styles and crash on mixed em/sp.
+            ProvideTextStyle(TextStyle(lineHeight = 1.4.em), content)
+        }
     }
 }
 

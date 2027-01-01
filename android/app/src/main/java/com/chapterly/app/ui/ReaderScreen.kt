@@ -1,5 +1,13 @@
 package com.chapterly.app.ui
 
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.isSystemInDarkTheme
+import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -34,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -167,6 +176,7 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
     var saved by remember { mutableStateOf<Position?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var barHidden by remember { mutableStateOf(false) }
+    var jumped by remember { mutableStateOf(false) } // the next scroll change is ours, not the reader's
     var restoreTo by remember { mutableStateOf<Pair<Long, Double>?>(null) }
     var gen by remember { mutableIntStateOf(0) } // bumped by every jump; stale loads are dropped
     var appending by remember { mutableStateOf(false) }
@@ -213,6 +223,7 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
         val start = rows.indexOfFirst { it.block.entry.id == id }
         if (start < 0) return@LaunchedEffect
         restoreTo = null
+        jumped = true
         list.scrollToItem(LEAD + start + paraFor(fraction, rows[start].block.paras?.size ?: 0))
     }
 
@@ -241,7 +252,8 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
         var prev = 0 to 0
         snapshotFlow { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }.collect { cur ->
             val down = cur.first > prev.first || (cur.first == prev.first && cur.second > prev.second)
-            barHidden = down && (cur.first > 0 || cur.second > 200)
+            barHidden = !jumped && down && (cur.first > 0 || cur.second > 200)
+            jumped = false
             prev = cur
         }
     }
@@ -283,6 +295,17 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
     val fontFamily = if (settings.font == "serif") FontFamily.Serif else FontFamily.Default
     val textStyle = TextStyle(color = colors.fg, fontSize = settings.fontSize.sp, lineHeight = settings.lineHeight.em, fontFamily = fontFamily)
 
+    // The reader's theme can differ from the phone's: keep the clock and battery icons readable on it.
+    val view = LocalView.current
+    val systemDark = isSystemInDarkTheme()
+    val lightBg = colors.bg.luminance() > 0.5f
+    DisposableEffect(view, lightBg, systemDark) {
+        val bars = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        fun icons(dark: Boolean) { bars?.isAppearanceLightStatusBars = dark; bars?.isAppearanceLightNavigationBars = dark }
+        icons(lightBg)
+        onDispose { icons(!systemDark) }
+    }
+
     Box(Modifier.fillMaxSize().background(colors.bg)) {
         LazyColumn(
             state = list,
@@ -313,6 +336,8 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
             }
         }
 
+        // Text scrolls under the status bar once the top bar is hidden: keep it off the clock.
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.bg))
         AnimatedVisibility(!barHidden, enter = slideInVertically { -it }, exit = slideOutVertically { -it }) {
             Column(Modifier.fillMaxWidth().background(colors.bg).statusBarsPadding()) {
                 Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -370,7 +395,8 @@ fun ReaderScreen(env: Env, novelId: Long, startId: Long) {
     }
 
     if (showSettings) {
-        ModalBottomSheet(onDismissRequest = { showSettings = false }, containerColor = colors.bg) {
+        ModalBottomSheet(onDismissRequest = { showSettings = false }, containerColor = colors.bg,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { // half height cuts off the last options
             ReaderSettingsSheet(env, colors.fg)
         }
     }

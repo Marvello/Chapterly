@@ -130,5 +130,8 @@ SQLite volume. Deploy/update steps: `../common-tech/memory/homeserver/app-chapte
 - Reader: a LazyColumn of paragraphs (`AnnotatedString.fromHtml`, after `stripHidden` drops inline `display:none` — Android's HTML
   parser ignores CSS). Position = top paragraph + share scrolled off ÷ paragraph count, so fractions are per paragraph, not pixels.
   Rotation keeps state (`configChanges` in the manifest).
+- Layout: check at 360 dp and large font. Rows of buttons or labels use `FlowRow` (a `Row` squeezes the last child to one letter per
+  line; `NarrowScreenTest` guards this). `Theme.kt` sets the default line height in `em` via `ProvideTextStyle`, never in the
+  typography: text field labels crash on mixed em/sp. Layout tests need `@GraphicsMode(NATIVE)`, else text has no real width.
 - Tests: `./gradlew testProductionDebugUnitTest` (JVM + Robolectric, no emulator; this host has no KVM). `android/e2e/run.sh` seeds a scratch DB,
   starts `next dev` on :3911 and runs `E2eTest` against it (sync, progress, every manage action, screens); skipped without `CHAPTERLY_E2E_URL`.

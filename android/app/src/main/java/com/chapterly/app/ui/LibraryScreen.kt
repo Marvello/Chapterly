@@ -1,5 +1,6 @@
 package com.chapterly.app.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,7 +78,7 @@ fun StatusBadge(s: Status) {
     val t = LocalTokens.current
     val c = when (s) { Status.ERROR -> t.critical; Status.CHECKING, Status.FETCHING_INFO -> t.accent; else -> t.muted }
     val edge = if (s == Status.ACTIVE || s == Status.PAUSED) t.edge else c
-    Text(s.label.lowercase(), color = c, fontSize = 12.sp,
+    Text(s.label.lowercase(), color = c, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.border(1.dp, edge, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 1.dp))
 }
 
@@ -127,7 +128,7 @@ fun LibraryScreen(env: Env) {
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = if (posters) GridCells.Adaptive(104.dp) else GridCells.Fixed(1),
+            columns = if (posters) GridCells.Adaptive(96.dp) else GridCells.Fixed(1),
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -151,7 +152,7 @@ fun LibraryScreen(env: Env) {
                         else -> {
                             OutlinedTextField(q, { q = it }, label = { Text("Search title or author") }, singleLine = true,
                                 modifier = Modifier.fillMaxWidth())
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow {
                                 Picker("Sort", LibrarySort.entries, sort, { it.label }, { sort = it })
                                 Picker("Show", LibraryFilter.entries, filter, { it.label }, { filter = it })
                             }
@@ -208,7 +209,8 @@ private fun NovelCard(n: LibraryNovel, online: Boolean, onClick: () -> Unit) {
             n.author?.let { Text(it, color = t.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (online && n.lastError != null) Text(n.lastError, color = t.critical, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             n.description?.let { Text(it, color = t.secondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 if ((n.unread ?: 0) > 0) Pill("${n.unread} unread")
                 Text("${n.chaptersFetched}/${n.chaptersTotal} chapters", fontSize = 12.sp, color = t.muted)
                 if (online && n.chaptersFailing > 0) Text("${n.chaptersFailing} failing", fontSize = 12.sp, color = t.critical)
